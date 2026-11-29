@@ -1,8 +1,12 @@
 """Bounded HTTP reads with public synthetic bytes, never a transport fallback."""
+from email.message import Message
 import io
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
 
 from secure_release import project_ci as ci
 
@@ -68,6 +72,131 @@ class ApiTransportTests(unittest.TestCase):
             self.fetch(response, limit=10)
         fallback.assert_not_called()
         self.assertTrue(response.closed)
+
+
+class BlobRangeResponse(FragmentedResponse):
+    def __init__(self, body, content_range, length, *, status=206, encoding=None):
+        super().__init__(body, fragment=2)
+        self.status = status
+        self.headers = Message()
+        self.headers["Content-Range"] = content_range
+        self.headers["Content-Length"] = str(length)
+        if encoding is not None:
+            self.headers["Content-Encoding"] = encoding
+
+    def read1(self, size):
+        return self.read(size)
+
+
+class BlobRangeTransportTests(unittest.TestCase):
+    raw = b"abcdef"
+
+    def fetch(self, responses, target):
+        blob = ci.git_blob_sha(self.raw)
+        ref = "refs/tags/project-ci-input-00000000-0000-4000-8000-000000000000"
+        commit, tree = "1" * 40, "2" * 40
+        payload = {"input_ref": ref, "input_commit": commit, "input_blob": blob,
+                   "source_cipher_digest": ci.digest_bytes(self.raw)}
+        reference = {"ref": ref, "object": {"type": "commit", "sha": commit}}
+        replies = [reference, {"sha": commit, "parents": [], "tree": {"sha": tree}},
+                   {"sha": tree, "truncated": False, "tree": [
+                       {"path": "sources.enc", "mode": "100644", "type": "blob",
+                        "sha": blob, "size": len(self.raw)}]}, reference]
+        paths = []
+
+        def metadata(path, token, **kwargs):
+            self.assertNotIn("/blobs/", path, "ciphertext must not use the monolithic JSON read")
+            self.assertEqual(token, "SYNTHETIC")
+            paths.append(path)
+            return replies.pop(0)
+
+        with (patch.object(ci, "GIT_BLOB_RANGE_SIZE", 4, create=True),
+              patch.object(ci, "api_json", side_effect=metadata),
+              patch.object(ci.time, "sleep") as sleep,
+              patch.object(ci.urllib.request, "build_opener") as build,
+              patch.object(ci.urllib.request, "urlopen") as fallback):
+            opened = build.return_value.open
+            opened.side_effect = responses
+            try:
+                ci.fetch_operator_input(payload, "SYNTHETIC", target)
+            finally:
+                fallback.assert_not_called()
+                self.requests = [call.args[0] for call in opened.call_args_list]
+                self.sleeps = [call.args[0] for call in sleep.call_args_list]
+                self.paths = paths
+
+    def test_short_range_retries_and_resumes_without_restarting_validated_prefix(self):
+        first = BlobRangeResponse(b"abcd", "bytes 0-3/6", 4)
+        short = BlobRangeResponse(b"e", "bytes 4-5/6", 2)
+        last = BlobRangeResponse(b"ef", "bytes 4-5/6", 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "sources.enc"
+            self.fetch([first, short, last], target)
+            self.assertEqual(target.read_bytes(), self.raw)
+        self.assertEqual(self.paths[0], self.paths[-1])
+        self.assertEqual(len(self.paths), 4)
+        self.assertEqual([r.get_header("Range") for r in self.requests],
+                         ["bytes=0-3", "bytes=4-5", "bytes=4-5"])
+        self.assertEqual(len(self.sleeps), 1)
+        for request in self.requests:
+            self.assertEqual(request.full_url,
+                             "https://api.github.com/repos/dobord/builder/git/blobs/" + ci.git_blob_sha(self.raw))
+            self.assertEqual(request.get_header("Accept"), "application/vnd.github.raw+json")
+            self.assertEqual(request.get_header("Accept-encoding"), "identity")
+            self.assertIsNone(request.get_header("Authorization"))
+        self.assertTrue(all(response.closed for response in (first, short, last)))
+
+    def test_range_contract_failures_never_publish_or_retry(self):
+        cases = [
+            (b"abcd", "bytes 0-3/6", 4, {"status": 200}),
+            (b"abcd", "bytes 1-4/6", 4, {}),
+            (b"abcd", "bytes 0-3/7", 4, {}),
+            (b"abcd", "bytes 0-3/6", 5, {}),
+            (b"abcde", "bytes 0-3/6", 4, {}),
+            (b"abcd", "bytes 0-3/6", 4, {"encoding": "gzip"}),
+        ]
+        for body, content_range, length, flags in cases:
+            with self.subTest(content_range=content_range, length=length, flags=flags), tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / "sources.enc"
+                response = BlobRangeResponse(body, content_range, length, **flags)
+                with self.assertRaises(ValueError):
+                    self.fetch([response], target)
+                self.assertFalse(target.exists())
+                self.assertEqual(len(self.requests), 1)
+                self.assertEqual(self.sleeps, [])
+                self.assertTrue(response.closed)
+
+    def test_transient_http_retries_are_finite_and_redirects_are_rejected(self):
+        url = "https://api.github.com/"
+        for status, attempts in ((503, 4), (302, 1), (403, 1)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / "sources.enc"
+                responses = [urllib.error.HTTPError(url, status, "SYNTHETIC", Message(), io.BytesIO())
+                             for _ in range(attempts)]
+                with self.assertRaises(ValueError):
+                    self.fetch(responses, target)
+                self.assertFalse(target.exists())
+                self.assertEqual(len(self.sleeps), attempts - 1)
+                self.assertEqual([r.get_header("Range") for r in self.requests], ["bytes=0-3"] * attempts)
+
+    def test_retry_after_is_respected_and_cannot_exceed_transfer_budget(self):
+        def rate_limited(retry_after):
+            headers = Message()
+            headers["Retry-After"] = retry_after
+            return urllib.error.HTTPError("https://api.github.com/", 429, "SYNTHETIC", headers, io.BytesIO())
+
+        first = BlobRangeResponse(b"abcd", "bytes 0-3/6", 4)
+        last = BlobRangeResponse(b"ef", "bytes 4-5/6", 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.fetch([rate_limited("3"), first, last], Path(tmp) / "sources.enc")
+            self.assertEqual(self.sleeps, [3])
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "sources.enc"
+            with self.assertRaises(ValueError):
+                self.fetch([rate_limited("999")], target)
+            self.assertFalse(target.exists())
+            self.assertEqual(len(self.requests), 1)
+            self.assertEqual(self.sleeps, [])
 
 
 if __name__ == "__main__":
