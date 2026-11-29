@@ -1,5 +1,4 @@
 """Synthetic operator transport; no real credentials or source Actions."""
-import base64
 import argparse
 import copy
 import json
@@ -103,11 +102,12 @@ class OperatorTests(unittest.TestCase):
                     return {"sha": value["input_commit"], "parents": [], "tree": {"sha": "2" * 40}}
                 if "/trees/" in path:
                     return {"sha": "2" * 40, "truncated": False, "tree": [{"path": "sources.enc", "mode": "100644", "type": "blob", "sha": value["input_blob"], "size": len(raw)}]}
-                if "/blobs/" in path:
-                    return {"sha": value["input_blob"], "encoding": "base64", "size": len(raw), "content": crypto.b64(raw)}
                 raise AssertionError(path)
+            def get_blob(blob, size):
+                self.assertEqual((blob, size), (value["input_blob"], len(raw)))
+                return raw
             from secure_release import project_dependency_review
-            with patch.dict(os.environ, env), patch.object(ci, "pages", return_value=[run]), patch.object(ci, "api_json", side_effect=reply), patch.object(ci, "checked"), patch.object(ci, "recipes", return_value=[{"id": f"synthetic-{i}", "runner": ["ubuntu-24.04"]} for i in range(40)]), patch.object(project_dependency_review, "verify", return_value={"synthetic": True}) as osv:
+            with patch.dict(os.environ, env), patch.object(ci, "pages", return_value=[run]), patch.object(ci, "api_json", side_effect=reply), patch.object(ci, "_fetch_git_blob", side_effect=get_blob), patch.object(ci, "checked"), patch.object(ci, "recipes", return_value=[{"id": f"synthetic-{i}", "runner": ["ubuntu-24.04"]} for i in range(40)]), patch.object(project_dependency_review, "verify", return_value={"synthetic": True}) as osv:
                 for invalid in ({"actor": {"id": 7}}, {"triggering_actor": {"id": 7}}, {"run_attempt": 2},
                                 {"path": ".github/workflows/other.yml"}, {"head_sha": "0" * 40}):
                     with self.subTest(invalid=invalid), patch.object(ci, "pages", return_value=[dict(run, **invalid)]), self.assertRaises(ValueError):
@@ -327,11 +327,10 @@ class OperatorTests(unittest.TestCase):
         replies = [{"ref": value["input_ref"], "object": {"type": "commit", "sha": value["input_commit"]}},
                    {"sha": value["input_commit"], "tree": {"sha": "2" * 40}, "parents": []},
                    {"sha": "2" * 40, "truncated": False, "tree": [{"path": "sources.enc", "mode": "100644", "type": "blob", "sha": value["input_blob"], "size": len(raw)}]},
-                   {"sha": value["input_blob"], "encoding": "base64", "size": len(raw), "content": base64.b64encode(raw).decode()},
                    {"ref": value["input_ref"], "object": {"type": "commit", "sha": value["input_commit"]}}]
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "sources.enc"
-            with patch.object(ci, "api_json", side_effect=replies):
+            with patch.object(ci, "api_json", side_effect=replies), patch.object(ci, "_fetch_git_blob", return_value=raw):
                 ci.fetch_operator_input(value, "synthetic", target)
             self.assertEqual(target.read_bytes(), raw)
             target.unlink()
@@ -342,16 +341,18 @@ class OperatorTests(unittest.TestCase):
                                   (2, {"tree": [dict(replies[2]["tree"][0], type="tree")]}),
                                   (2, {"tree": [dict(replies[2]["tree"][0], mode="120000")]}),
                                   (2, {"tree": [dict(replies[2]["tree"][0], size=ci.MAX_GIT_INPUT + 1)]}),
-                                  (3, {"sha": "0" * 40}), (3, {"encoding": "utf-8"}),
-                                  (3, {"size": len(raw) + 1}), (3, {"content": base64.b64encode(b"wrong").decode()}),
-                                  (4, {"object": {"type": "commit", "sha": "0" * 40}})):
+                                  (2, {"tree": [dict(replies[2]["tree"][0], size=len(raw) + 1)]}),
+                                  (2, {"tree": [dict(replies[2]["tree"][0], sha="0" * 40)]}),
+                                  (3, {"object": {"type": "commit", "sha": "0" * 40}})):
                 changed = copy.deepcopy(replies)
                 changed[index].update(change)
-                with self.subTest(index=index, change=change), patch.object(ci, "api_json", side_effect=changed), self.assertRaises(ValueError):
+                with self.subTest(index=index, change=change), patch.object(ci, "api_json", side_effect=changed), patch.object(ci, "_fetch_git_blob", return_value=raw), self.assertRaises(ValueError):
                     ci.fetch_operator_input(value, "synthetic", target)
                 self.assertFalse(target.exists())
-            with patch.object(ci, "api_json", side_effect=replies), self.assertRaises(ValueError):
-                ci.fetch_operator_input(dict(value, source_cipher_digest="0" * 64), "synthetic", target)
+            for received, digest in ((b"x" + raw[1:], value["source_cipher_digest"]), (raw, "0" * 64)):
+                with patch.object(ci, "api_json", side_effect=replies), patch.object(ci, "_fetch_git_blob", return_value=received), self.assertRaises(ValueError):
+                    ci.fetch_operator_input(dict(value, source_cipher_digest=digest), "synthetic", target)
+                self.assertFalse(target.exists())
 
     def test_schema2_crypto_rejects_context_recipient_and_signature_substitution(self):
         value = operator_payload()

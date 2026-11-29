@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import http.client
 import itertools
 import json
 import math
@@ -16,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import stat
 import subprocess
 import sys
@@ -36,6 +38,9 @@ SHA = re.compile(r"[0-9a-f]{40}")
 HASH = re.compile(r"[0-9a-f]{64}")
 MAX_ARCHIVE = 2 * 1024**3
 MAX_GIT_INPUT = 90 * 1024**2  # Below GitHub's 100 MB blob API limit.
+GIT_BLOB_RANGE_SIZE = 4 * 1024**2  # At most 23 GETs per ciphertext before retries.
+GIT_BLOB_RANGE_ATTEMPTS = 4
+GIT_BLOB_DOWNLOAD_SECONDS = 600
 MAX_RECIPE = 1024 * 1024
 MAX_LANES = 100
 RELEASE_LANE_COUNT = 40
@@ -85,6 +90,11 @@ def source_policy():
     return policy
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        return None
+
+
 def api(path, token, *, data=None, limit=MAX_ARCHIVE):
     decoded = urllib.parse.unquote(path)
     if (not path.startswith("repos/") or any(part in {".", ".."} for part in decoded.split("?", 1)[0].split("/")) or
@@ -94,10 +104,7 @@ def api(path, token, *, data=None, limit=MAX_ARCHIVE):
                "X-GitHub-Api-Version": "2022-11-28"}
     body = None if data is None else crypto.canonical(data)
     # Never forward Authorization to artifact storage redirect hosts.
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
-            return None
-    opener = urllib.request.build_opener(NoRedirect())
+    opener = urllib.request.build_opener(_NoRedirect())
     try:
         response = opener.open(urllib.request.Request("https://api.github.com/" + path,
                                                       data=body, headers=headers), timeout=90)
@@ -248,7 +255,83 @@ def digest_bytes(data):
 
 
 def git_blob_sha(data):
-    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+    digest = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0")
+    digest.update(data)
+    return digest.hexdigest()
+
+
+def _read_git_blob_range(opener, url, start, end, total, deadline):
+    length = end - start + 1
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Git blob download timed out")
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github.raw+json",
+        "Accept-Encoding": "identity",
+        "Range": f"bytes={start}-{end}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    with opener.open(request, timeout=min(25, remaining)) as response:
+        if (response.status != 206 or
+                response.headers.get_all("Content-Range") != [f"bytes {start}-{end}/{total}"] or
+                response.headers.get_all("Content-Length") != [str(length)] or
+                response.headers.get_all("Content-Encoding") not in (None, ["identity"]) or
+                response.headers.get_all("Transfer-Encoding") is not None):
+            raise ValueError("invalid Git blob range response")
+        raw = bytearray()
+        while len(raw) <= length:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Git blob range read timed out")
+            chunk = response.read1(min(64 * 1024, length + 1 - len(raw)))
+            if not chunk:
+                break
+            raw.extend(chunk)
+        if len(raw) > length:
+            raise ValueError("oversized Git blob range")
+        if len(raw) != length:
+            raise ConnectionError("incomplete Git blob range")
+        return raw
+
+
+def _fetch_git_blob(blob, size):
+    """Keep completed ranges; only a transient failure retries the current range."""
+    if not isinstance(blob, str) or not SHA.fullmatch(blob) or type(size) is not int or not 0 < size <= MAX_GIT_INPUT:
+        raise ValueError("invalid Git blob request")
+    # Only published ciphertext is intentionally public. GitHub's authenticated
+    # raw endpoint may ignore Range; never try it or forward a token here.
+    url = f"https://api.github.com/repos/{BUILDER}/git/blobs/{blob}"
+    opener = urllib.request.build_opener(_NoRedirect())
+    deadline = time.monotonic() + GIT_BLOB_DOWNLOAD_SECONDS
+    raw = bytearray()
+    for start in range(0, size, GIT_BLOB_RANGE_SIZE):
+        end = min(start + GIT_BLOB_RANGE_SIZE, size) - 1
+        for attempt in range(GIT_BLOB_RANGE_ATTEMPTS):
+            delay = 2**attempt
+            try:
+                content = _read_git_blob_range(opener, url, start, end, size, deadline)
+            except urllib.error.HTTPError as error:
+                with error:
+                    if error.code not in (408, 429, 500, 502, 503, 504):
+                        raise ValueError("Git blob API refused range") from None
+                    retry_after = error.headers.get("Retry-After")
+                    if retry_after is not None:
+                        if not re.fullmatch(r"[0-9]{1,3}", retry_after):
+                            raise ValueError("Git blob API retry outside budget") from None
+                        delay = max(delay, int(retry_after))
+            except ssl.SSLCertVerificationError:
+                raise ValueError("Git blob API TLS verification failed") from None
+            except urllib.error.URLError as error:
+                if isinstance(error.reason, ssl.SSLCertVerificationError):
+                    raise ValueError("Git blob API TLS verification failed") from None
+            except (OSError, http.client.HTTPException):
+                pass
+            else:
+                raw.extend(content)
+                break
+            if attempt + 1 == GIT_BLOB_RANGE_ATTEMPTS or time.monotonic() + delay >= deadline:
+                raise ValueError("Git blob range retry budget exhausted") from None
+            time.sleep(delay)
+    return raw
 
 
 def fetch_operator_input(payload, token, target):
@@ -274,14 +357,8 @@ def fetch_operator_input(payload, token, target):
             entry["sha"] != payload["input_blob"] or type(entry["size"]) is not int or
             not 0 < entry["size"] <= MAX_GIT_INPUT):
         raise ValueError("invalid input blob entry")
-    blob = api_json(prefix + "blobs/" + payload["input_blob"], token, limit=MAX_GIT_INPUT * 2)
-    if (blob["sha"] != payload["input_blob"] or blob["encoding"] != "base64" or
-            type(blob["size"]) is not int or blob["size"] != entry["size"] or
-            not isinstance(blob["content"], str) or len(blob["content"]) > MAX_GIT_INPUT * 2):
-        raise ValueError("invalid Git blob identity or encoding")
-    # GitHub wraps base64 at newlines; reject other non-alphabet bytes.
-    raw = crypto.unb64(blob["content"].replace("\n", ""))
-    if (len(raw) != blob["size"] or git_blob_sha(raw) != payload["input_blob"] or
+    raw = _fetch_git_blob(payload["input_blob"], entry["size"])
+    if (len(raw) != entry["size"] or git_blob_sha(raw) != payload["input_blob"] or
             digest_bytes(raw) != payload["source_cipher_digest"]):
         raise ValueError("input ciphertext digest mismatch")
     check_ref()

@@ -224,14 +224,25 @@ commands. Existing cryptographic roles and SDK backups are unchanged.
 
 ### Bounded ciphertext HTTP transport
 
-GitHub responses are assembled through bounded reads to EOF, rather than
+GitHub JSON responses are assembled through bounded reads to EOF, rather than
 assuming a single sized read returns the complete body. The existing response
 byte limit still applies, a declared Content-Length must be valid and match the
 complete body, and the read loop has a 180-second deadline in addition to the
-90-second socket timeout. An incomplete or oversized response fails closed;
-there is no alternate-client, cached-response or digest-verification fallback.
-The isolated commit/tree/blob, ciphertext size, Git SHA-1, signed SHA-256 and
-before/after input-ref checks remain mandatory before the output path is created.
+90-second socket timeout.
+
+The ciphertext itself is read in raw 4 MiB-or-smaller `Range` GETs from the
+canonical Git Blob API, with identity encoding, exact `206`/range/length checks
+and no redirects. Only the already public ciphertext ranges use unauthenticated
+GETs; ref, commit and tree lookups remain authenticated. The authenticated raw
+GET can ignore `Range` and return the whole object, so it is not used. The
+90 MiB object cap requires at most 23 GETs for a successful pass without retries.
+A short read or a transient failure repeats only the current range, with at
+most four attempts per range, bounded backoff and a 600-second download budget.
+A protocol mismatch, changed ref, or exhausted retry budget
+fails closed. No CDN, cached-response, or digest-verification fallback is used.
+Completed ranges are retained only within the current operation. The isolated
+commit/tree/blob, ciphertext size, Git SHA-1, signed SHA-256 and before/after
+input-ref checks remain mandatory before the output path is created.
 
 The reviewed release CI recipe digest now includes the JSON development
 dependency and the maintained Windows tool-installer calls. The other four
@@ -435,8 +446,9 @@ revision, baseline metadata or plaintext archive enters public Git.
 
 The signed payload binds the exact commit, blob, opaque ref and ciphertext
 SHA-256 digest. Prepare checks both ref snapshots, commit identity/no parents,
-tree identity/no truncation/single entry, blob mode/type/SHA/base64 encoding and
-size, recomputed Git blob SHA and SHA-256 digest before publishing staging output.
+tree identity/no truncation/single entry, blob mode/type/SHA and size, exact raw
+range responses, recomputed Git blob SHA and SHA-256 digest before publishing
+staging output.
 The public file-envelope context contains only schema, distinct operator purpose,
 opaque request UUID, public builder ID and reviewed builder SHA. The signed
 metadata is HPKE sealed with a distinct schema-2 request context. The workflow
