@@ -47,7 +47,7 @@ RELEASE_RECIPE_DIGESTS = {
     "wasm-async": "edd2fedd6676d078e63e5c996e49b9aad182a4d9c886786aaf165a9a766bdc3c",
     "nightly-stress": "bd6fd50160ee7bb7aa1733e9230efea7ff935cb16fdc96f0f0e7f3dd81534885",
     "performance": "49e60f278fccbd2d6f546ab8803d8b8882cfa4db57f14d1dc1f4d555e15fabab",
-    "vcpkg-port": "0ff5aef19b2abba0c2a541d88fa9a4200ee0855f9b4f8fbbc6ff46037f5923af",
+    "vcpkg-port": "2766b1007a83160fae546a7c245be3f4c43bc4db10214893f426df789066c2ff",
 }
 SUITES = {"ci": ("ci", "wasm-async"), "async": ("wasm-async",),
           "nightly": ("nightly-stress",), "performance": ("performance",),
