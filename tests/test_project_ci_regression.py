@@ -97,6 +97,41 @@ class RegressionApprovalTests(unittest.TestCase):
             self.assertEqual(record['original_exit_code'], 2)
             self.assertEqual(record['inconclusive'], inconclusive_fixture()['inconclusive'])
 
+    def test_uncertainty_only_policy_cannot_waive_confirmed_or_mixed_regressions(self):
+        value, policy, entry = approval_fixture()
+        approved = dict(entry, allow_timing_regression=False, allow_timing_inconclusive=True)
+        policy['release_regression_approvals'] = [approved]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'out/performance/queue-comparison.json'
+            path.parent.mkdir(parents=True)
+            audit = root / 'audit'
+            audit.mkdir()
+            confirmed = report_fixture()
+            path.write_bytes(crypto.canonical(confirmed))
+            self.assertFalse(regression.waive(root, COMMAND, 1, approved, value, audit))
+            receipt = root / 'receipt.json'
+            receipt.write_bytes(crypto.canonical(regression.receipt(value, policy)))
+            selected = regression.read_receipt(receipt, value)
+            self.assertEqual(selected, approved)
+
+            mixed = inconclusive_fixture()
+            row = dict(confirmed['regressions'][0], name='Synthetic/Confirmed')
+            mixed['comparisons'].append(row)
+            mixed.update(status='regressed', regressions=[row])
+            path.write_bytes(crypto.canonical(mixed))
+            for code in (1, 2):
+                self.assertFalse(regression.waive(root, COMMAND, code, selected, value, audit))
+            self.assertEqual(list(audit.iterdir()), [])
+
+            original = crypto.canonical(inconclusive_fixture())
+            path.write_bytes(original)
+            self.assertTrue(regression.waive(root, COMMAND, 2, selected, value, audit))
+            self.assertEqual(path.read_bytes(), original)
+            record = json.loads((audit / path.name).read_text())
+            self.assertEqual(record['original_exit_code'], 2)
+            self.assertEqual(record['regressions'], [])
+
     def test_mixed_timing_findings_are_audited_but_variant_allocation_failures_remain_fatal(self):
         value, _, entry = approval_fixture()
         command = ('python3 scripts/compare-variant-benchmarks.py out/performance/baseline/variant.json '
@@ -165,7 +200,8 @@ class RegressionApprovalTests(unittest.TestCase):
         value, policy, entry = approval_fixture()
         for change in ({"approved_by": True}, {"approved_by": 7}, {"release_tag": "latest"},
                        {"candidate_sha": "*"}, {"baseline_sha": "*"}, {"reason": ""},
-                       {"reason": "bad\nreason"}, {"reason": "x" * 1025}, {"extra": True}):
+                       {"reason": "bad\nreason"}, {"reason": "x" * 1025}, {"extra": True},
+                       {"allow_timing_regression": 0}, {"allow_timing_regression": "false"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 regression.approval(value, dict(policy, release_regression_approvals=[dict(entry, **change)]))
         for entries in (None, [entry] * 2, [entry] * 9):

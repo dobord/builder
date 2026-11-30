@@ -160,12 +160,22 @@ comparisons, measured dispersion and reason. A regression-only owner instruction
 does not grant this permission. Provision the flag independently in builder's
 protected policy; neither the request nor local policy alone can enable it.
 
+When the owner approves **only** inconclusive timing, set both
+`"allow_timing_regression": false` and `"allow_timing_inconclusive": true` in
+the exact release entry. A confirmed regression, including a report that also
+contains inconclusive rows, remains a failure. The optional
+`allow_timing_regression` is a strict JSON boolean; omitting it preserves the
+historical regression-approval behavior and is not an uncertainty-only approval.
+Use a reviewed Builder revision that implements both flags before provisioning
+such an entry.
+
 After normal signature, actor, source, baseline, dependency and recipe admission,
 prepare distributes the selected approval inside the existing encrypted input,
 bound to request ID, repository, builder SHA, digest, run and attempt. Native
 commands receive no policy secret or approval environment variable. The trusted
 runner accepts only an exact reviewed timing-comparator command's exit code 1
-(regression) or, with the separately approved flag, exit code 2 (uncertainty).
+(regression) when regression approval is present, or exit code 2 (uncertainty)
+with the separately approved flag.
 A fresh bounded schema-3 report must retain ten raw pairs, at least five retained
 pairs, finite nonnegative CVs and finite timing samples, with no inventory gaps.
 Without the flag, acceptable CVs and conclusive passed/regressed rows remain
