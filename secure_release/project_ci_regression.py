@@ -19,11 +19,12 @@ def approval(payload, policy):
     if not isinstance(entries, list) or len(entries) > 8:
         raise ValueError('invalid release regression approval')
     seen, selected = set(), None
+    options = {'allow_timing_regression', 'allow_timing_inconclusive'}
     for entry in entries:
         fields = {'candidate_sha', 'baseline_sha', 'baseline_tag', 'release_tag', 'approved_by', 'reason'}
         if (not isinstance(entry, dict)
-                or set(entry) not in (fields, fields | {'allow_timing_inconclusive'})
-                or ('allow_timing_inconclusive' in entry and type(entry['allow_timing_inconclusive']) is not bool)):
+                or not fields <= entry.keys() <= fields | options
+                or any(type(entry[key]) is not bool for key in options & entry.keys())):
             raise ValueError('invalid release regression approval')
         reason = entry['reason']
         if (any(not isinstance(entry[name], str) or not ci.SHA.fullmatch(entry[name])
@@ -200,6 +201,11 @@ inventory drift and deterministic allocation/layout contracts remain failures.
 def waive(root, command, result, entry, payload, audit):
     selected = comparison(command)
     if type(result) is not int or result not in {1, 2} or entry is None or selected is None:
+        return False
+    # An uncertainty-only approval cannot accept a confirmed or mixed regression.
+    # Entries without the new flag retain the original regression-only authority.
+    if ((result == 1 and entry.get('allow_timing_regression', True) is not True)
+            or (result == 2 and entry.get('allow_timing_inconclusive') is not True)):
         return False
     relative, metric, budget, variant = selected
     path = root / relative
