@@ -1,11 +1,17 @@
 {
   "archive_sha512": {
     "ffmpeg": "21bf3fbcdfd2f41ea6edeab40433fecfe362b09ecaa177a652471b54f9357011b4f74dab18245ab1c26f1a473b94205490baecb42289afd2effd603cd0b22b59",
+    "googletest": "0f57e9ef06925e5b7722df1eb92ef5850e8dce79220ea16a8aaff586a71c0b01460ef1713649ee24ffedb2e6ad5a51e9198c5a5ae1b2789e43feb1f494e7d45c",
     "xtrans": "c7037cb6d2fb641486a43c9203949edec2038735ba758f8556add63598dbb3205166a2ec272700639884b1952642c171806e3dab566722cadd4c71ca98c0a1bf"
   },
   "origins": {
     "ports/ffmpeg/portfile.cmake": "fa73a16e0fe273395026ad65c15f9525e2253e8e",
     "ports/ffmpeg/vcpkg.json": "c880e290922dc2584f42add0cf9625f14f119ce3",
+    "ports/gtest/001-fix-UWP-death-test.patch": "03484908f1b4e843c32264f32c3735fb029ae531",
+    "ports/gtest/clang-tidy-no-lint.patch": "588a1d637f4050bf7edf224bb3c756840f8b0e1e",
+    "ports/gtest/fix-main-lib-path.patch": "2cfd2c44f3c226c2ab62b69134641aa7b52a87fd",
+    "ports/gtest/portfile.cmake": "7577be7bd0086c1a77ac19057b7587972db6936a",
+    "ports/gtest/vcpkg.json": "e2e6d4c7e1d2b47afb9a973e85f7078785b64819",
     "ports/xtrans/portfile.cmake": "ad27088aa3d7077c90c9990f0f8b6aaadd661ceb",
     "ports/xtrans/symbols.patch": "2afcf5e84e64cafc846adade74bd4a3af77f5fcb",
     "ports/xtrans/vcpkg.json": "961b2b3cc2c345e8f7c432532f09c152269905ae",
@@ -147,6 +153,72 @@
         }
       },
       "version": "9.0.2"
+    },
+    "gtest": {
+      "directory": "src",
+      "files": {
+        "gtest-all.cc": {
+          "blob": "2a70ed88c7841a58f0bd54e6e8cc5c14f47dce48",
+          "sha256": "972d3016860f9aa6452e078cf77406290fb7003b66fd6c0744a030bd1c323606",
+          "size": 2201
+        },
+        "gtest-assertion-result.cc": {
+          "blob": "39989216741a5c1f7593786afe8d87b51d53b01e",
+          "sha256": "dbd2235676dcc0ef6409108a4041e05442fc6895735a5561d71151e6a14296bb",
+          "size": 3009
+        },
+        "gtest-death-test.cc": {
+          "blob": "15472f1a7929cf5399e70bbc0822e90666cdc685",
+          "sha256": "2881240c49961c095505f3c044483a79ef1c32e413e19630af7508d67994f619",
+          "size": 62728
+        },
+        "gtest-filepath.cc": {
+          "blob": "902d8c7f64b7c44d7bdfc2d6fa9420f5b796eac5",
+          "sha256": "b3d0011edbb81f782b88aac6ea20d04b24050e5738b3b2240a22033f675cb71f",
+          "size": 15726
+        },
+        "gtest-internal-inl.h": {
+          "blob": "6a39b93be132e2ac2433d67147770718dd4fe2bf",
+          "sha256": "08c71f523cdf25a1c8ddcab54ee4ba3821c86273903ef16c54dc1bfd953fc220",
+          "size": 48421
+        },
+        "gtest-matchers.cc": {
+          "blob": "7e3bcc0cff3806c1151357ab1f31da2a0b5b9dbc",
+          "sha256": "e4ce9edf33493625353cc147a14caac14fdba7390d76166d101fa2fe9d16bbda",
+          "size": 3724
+        },
+        "gtest-port.cc": {
+          "blob": "1038ad7bf60209603adf7d803efbba870f225418",
+          "sha256": "5efb91d426e321925787a13a5915c082db6c237eda42f288bacf86a1d1ae601f",
+          "size": 49585
+        },
+        "gtest-printers.cc": {
+          "blob": "e3acecba8e4dec902013e0356bd97773b06328aa",
+          "sha256": "bd14e45b5cb8df8be5944a0aaeb3739c533737a183ae4ed6627f5613eea1f6c9",
+          "size": 18551
+        },
+        "gtest-test-part.cc": {
+          "blob": "6f8ddd7c485c2f9dbd890199ab5ec8ddae72bedc",
+          "sha256": "b268314cbc718b485ff3e45fdeb5a1496bb8d87dadd5e824c558bf3b03e2dbf9",
+          "size": 4028
+        },
+        "gtest-typed-test.cc": {
+          "blob": "b251c09deb80c704f9b34a8a951c15646be2e5ef",
+          "sha256": "b92e70b2d7ee3b86328162cbda269a28de4ce67f0e8d9beec5ec2c73a93ba006",
+          "size": 3823
+        },
+        "gtest.cc": {
+          "blob": "2375c34ab5ddf91460a9743cee1d5dad6455ab98",
+          "sha256": "07e32ad0a766de48acc2b801020cb38cb2d3adc3c5e4f0e25f2632106256a9a4",
+          "size": 266643
+        },
+        "gtest_main.cc": {
+          "blob": "8141caf4ca0864f7135767d714a1dfe203f8be73",
+          "sha256": "3836c1ce7c4829c44a30f368d888ae3bed218437d61d102c50c0db4afca33b3f",
+          "size": 2430
+        }
+      },
+      "version": "1.17.0"
     },
     "xtrans": {
       "directory": "share/xtrans/include/X11/Xtrans",

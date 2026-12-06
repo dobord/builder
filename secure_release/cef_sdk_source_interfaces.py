@@ -12,7 +12,7 @@ import re
 from . import cef_sdk_example as checked, safeio
 
 POLICY = Path(__file__).resolve().parents[1] / "ci/cef-sdk-source-interfaces.json"
-POLICY_SHA256 = "5bbd46061b29f5cb0d9f2fafcf59f4df70edd2ac820914332e6b2e6c137aa101"
+POLICY_SHA256 = "9d8c3376c98dddcc03aac9bcbca03b80bcd8fc6ddc987f5ecdbbd3f46406da66"
 TRIPLET = "x64-linux-static-release"
 
 
@@ -41,7 +41,7 @@ def verify(sdk: Path, *, triplet: str = TRIPLET) -> dict:
     prefix = checked.clean(sdk / "installed" / triplet)
     expected, review = {}, {}
     for package, spec in policy()["packages"].items():
-        if triplet == "x64-windows-static-release" and package != "ffmpeg":
+        if triplet == "x64-windows-static-release" and package not in ("ffmpeg", "gtest"):
             continue
         directory = checked.clean(prefix / spec["directory"])
         checked.require(directory.is_dir() and
@@ -74,6 +74,6 @@ def verify(sdk: Path, *, triplet: str = TRIPLET) -> dict:
                                 "SDK source-interface owner changed or duplicated")
                 found.add(line)
     checked.require(found == set(expected), "Unowned SDK source-interface file")
-    checked.require(len(review) == (24 if triplet == "x64-windows-static-release" else 29),
-                    "Incomplete FFmpeg/Xtrans source-interface review")
+    checked.require(len(review) == (35 if triplet == "x64-windows-static-release" else 40),
+                    "Incomplete FFmpeg/Xtrans/googletest source-interface review")
     return review

@@ -60,19 +60,19 @@ class PolicyTests(unittest.TestCase):
             owner(self.sdk,pkg)
         patch=mock.patch.object(interfaces,'policy',return_value=self.policy);patch.start();self.addCleanup(patch.stop)
 
-    def test_81_inventory_refusal_then_all_29_exact_sources_roundtrip(self):
+    def test_81_inventory_refusal_then_all_40_exact_sources_roundtrip(self):
         with self.assertRaisesRegex(ValueError,'unreviewed sources'):
             cef_sdk_xz.inventory_sources(self.sdk,examples=None,headers=None,docs=None,aliases=None,diagnostics=self.root/'old.json')
         old=json.loads((self.root/'old.json').read_text())
-        self.assertEqual(len(old['entries']),29);self.assertFalse(any(x['reviewed_name'] for x in old['entries']))
+        self.assertEqual(len(old['entries']),40);self.assertFalse(any(x['reviewed_name'] for x in old['entries']))
         review=interfaces.verify(self.sdk);before=fingerprint(self.sdk)
         self.assertEqual(cef_sdk_xz.inventory_sources(self.sdk,examples=None,headers=None,docs=None,aliases=None,
-                         interfaces=review,diagnostics=self.root/'new.json'),29)
+                         interfaces=review,diagnostics=self.root/'new.json'),40)
         safeio.sdk_zip(self.sdk,self.zip,reviewed_interface_sources=review)
         moved=self.root/'moved';safeio.extract_zip(self.zip,moved)
         self.assertEqual(interfaces.verify(moved),review);self.assertEqual(fingerprint(self.sdk),before)
 
-    def test_all_33_companions_are_required_and_immutable(self):
+    def test_all_45_companions_are_required_and_immutable(self):
         for pkg,spec in self.policy['packages'].items():
             for name in spec['files']:
                 p=self.sdk/'installed'/T/spec['directory']/name;data=p.read_bytes();p.unlink()
@@ -106,7 +106,7 @@ class PolicyTests(unittest.TestCase):
         for flags in ({'include_headers':True},{'documentation':True}):
             with self.assertRaises(ValueError):safeio._source_review(review,shared_interfaces=True,**flags)
         record=next(iter(review.values()))
-        excessive={'installed/'+T+'/share/ffmpeg/examples/f'+str(i)+'.c':record for i in range(30)}
+        excessive={'installed/'+T+'/share/ffmpeg/examples/f'+str(i)+'.c':record for i in range(41)}
         with self.assertRaises(ValueError):safeio._source_review(excessive,shared_interfaces=True)
 
     def test_unknown_source_still_fails_with_complete_private_inventory(self):
@@ -117,7 +117,7 @@ class PolicyTests(unittest.TestCase):
             cef_sdk_xz.inventory_sources(self.sdk,examples=None,headers=None,docs=None,aliases=None,
                          interfaces=review,diagnostics=self.root/'sources.json')
         text=(self.root/'sources.json').read_text();value=json.loads(text)
-        self.assertEqual(len(value['entries']),31);self.assertNotIn('private_implementation',text)
+        self.assertEqual(len(value['entries']),42);self.assertNotIn('private_implementation',text)
         with self.assertRaisesRegex(ValueError,'implementation source'):
             safeio.sdk_zip(self.sdk,self.zip,reviewed_interface_sources=review)
         self.assertFalse(self.zip.exists())
@@ -214,7 +214,7 @@ int main(void) {
 class NativeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        archives={p:os.environ.get('CEF_SDK_'+p.upper()+'_ARCHIVE') for p in ('ffmpeg','xtrans')}
+        archives={p:os.environ.get('CEF_SDK_'+p.upper()+'_ARCHIVE') for p in ('ffmpeg','xtrans','googletest')}
         upstream=os.environ.get('CEF_SDK_INTERFACES_UPSTREAM')
         if not all(archives.values()) or not upstream:
             if os.environ.get('REQUIRE_CEF_SDK_INTERFACES')=='1':raise AssertionError('Pinned native fixtures required')
@@ -254,6 +254,13 @@ class NativeTests(unittest.TestCase):
         (cls.prefix/'include/X11').mkdir(parents=True);shutil.move(str(held/'X11/Xtrans'),str(cls.prefix/'include/X11/Xtrans'))
         run(['cmake','-P',script],cls.root);shutil.move(str(held),str(cls.prefix/'include'))
         (cls.prefix/'include/X11').rmdir()
+        # The installed googletest sources are the pinned v1.17.0 archive with
+        # the one port patch that touches installed src files; the other three
+        # patches only alter headers or CMake files outside the SDK inventory.
+        gt=cls.root/'googletest/googletest-1.17.0'
+        run(['git','-c','core.autocrlf=false','apply',
+             str(cls.upstream/'ports/gtest'/'001-fix-UWP-death-test.patch')],gt)
+        shutil.copytree(gt/'googletest/src',cls.prefix/'src')
         for pkg,sp in POLICY['packages'].items():
             for n,e in sp['files'].items():
                 data=(cls.prefix/sp['directory']/n).read_bytes()
