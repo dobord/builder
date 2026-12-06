@@ -56,6 +56,25 @@ REVIEWED_LEGACY_IMAGE_MIGRATIONS = {
 REVIEWED_LEGACY_IMAGE_MIGRATIONS[("20260927.320.1", "20261012.333.1")] = dict(
     REVIEWED_LEGACY_IMAGE_MIGRATIONS[("20260927.320.1", "20261004.326.1")]
 )
+# Native measurement (host-admission run 47629462420, 2026-12-06) on hosted
+# windows-2022 ImageVersion 20261129.381.1: the complete critical fingerprint
+# below, identical to the reviewed October baseline except for the UBR update.
+# The locked 0.6.1 checkpoint producer summary (artifact 12921673491) records
+# image 20261022.344.1 with UBR 5761, so the producer fingerprint alone no
+# longer qualifies a later host. This reviewed pair admits the new label only
+# when this exact fingerprint is measured on the restoring runner, and never
+# edits the checkpoint manifest.
+REVIEWED_LEGACY_IMAGE_MIGRATIONS[("20261022.344.1", "20261129.381.1")] = {
+    "schema": 1,
+    "os_build": "20348",
+    "ubr": 5870,
+    "machine": "amd64",
+    "python": "3.12.10",
+    "vc_tools": "14.44.35207",
+    "windows_sdk": "10.0.26100.0",
+    "ucrt": "10.0.26100.0",
+    "llvm": "20.1.8",
+}
 
 
 # The unchanged private checkpoint codec binds the absolute work path. Exact #51
@@ -300,18 +319,26 @@ def checkpoint_image_identity(selected: dict | None, producer_summary: dict | No
         if not isinstance(logical, str) or not re.fullmatch(r"[0-9.]{1,64}", logical):
             raise ValueError("Checkpoint producer image identity is unavailable")
         if actual != logical:
+            reviewed = REVIEWED_LEGACY_IMAGE_MIGRATIONS.get((logical, actual))
+            if reviewed is not None:
+                _validate_windows_fingerprint(reviewed)
             if producer_fingerprint is not None:
                 _validate_windows_fingerprint(producer_fingerprint)
-                if producer_fingerprint != current:
-                    raise ValueError(
-                        "Critical Windows host fingerprint changed; refusing checkpoint reuse"
-                    )
+            if reviewed == current:
+                # The reviewed pair admits the new label only on the exact
+                # fingerprint recorded at review time, even when the producer
+                # measured an older host revision.
+                pass
+            elif producer_fingerprint is not None and producer_fingerprint == current:
+                # An unchanged measured fingerprint may meet a newer label.
+                pass
+            elif producer_fingerprint is not None:
+                raise ValueError(
+                    "Critical Windows host fingerprint changed; refusing checkpoint reuse")
             else:
-                reviewed = REVIEWED_LEGACY_IMAGE_MIGRATIONS.get((logical, actual))
-                if reviewed != current:
-                    raise ValueError(
-                        "Windows runner image migration is not reviewed for this host fingerprint"
-                    )
+                raise ValueError(
+                    "Windows runner image migration is not reviewed for this host fingerprint"
+                )
     summary.update({
         "runner_image_actual": actual,
         "checkpoint_image_identity": logical,

@@ -12,10 +12,15 @@ from . import cef_cache, cef_strict_iteration
 # 20261025.353.1 was observed in release job123667302302. Both new labels
 # additionally require the unchanged native fingerprint and complete content
 # identity below; image inventory alone never authorizes checkpoint reuse.
+# ubuntu24/20261129.29 (tag 869a8c5bac4db14fb1aa56a3a3aa28db5b23e253) reports
+# ImageVersion 20261129.29.1; its published inventory still carries the exact
+# HOST toolchain below (glibc 2.39, gcc-14 14.2.0, binutils 2.42, bison 3.8.2,
+# ninja 1.13.2, pkg-config 1.8.1). The native hosted fingerprint test and the
+# complete checkpoint content identity still compare exactly.
 # Chromium uses its captured compiler/sysroot; frozen target inputs and the
 # complete recipe/contract/path identity must still compare exactly.
 IMAGES = ("20260927.320.1", "20261012.334.1", "20261004.327.1", "20261018.339.1",
-          "20261025.353.1", "20261026.354.1")
+          "20261025.353.1", "20261026.354.1", "20261129.29.1")
 HOST = {"os_id": "ubuntu", "os_version_id": "24.04", "machine": "x86_64",
         "glibc": "2.39", "gcc14": "14.2.0", "gxx14": "14.2.0",
         "binutils": "2.42", "pkg_config": "1.8.1", "bison": "3.8.2", "ninja": "1.13.2"}

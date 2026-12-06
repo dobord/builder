@@ -235,6 +235,26 @@ RELEASE_052_RC10_PACKAGE_CACHES = {
                 "artifact_sha256": "a783a452f65f47c736009c21acb1a9812c8b937a479f2ca5c4b43d63ae4cdbb5",
                 "image": "20261012.333.1"},
 }
+# Completed and published 0.6.1 release: both native jobs, final SDK
+# qualification and independent publication succeeded from builder
+# 18426807e9ffff2ced63a02aeebadc094db93e72. Its sealed package caches
+# restored the reviewed 0.5.2 RC10 caches and then persisted the completed
+# final graph, so they are a strict superset of those older entries. Reuse
+# package bytes only, under the exact original producer/image contexts; never
+# as a replacement for the new source version's engine, consumer or runtime
+# gates. Image labels are recorded from the published 0.6.1 manifest.
+RELEASE_061_FINAL_PACKAGE_CACHES = {
+    "linux": {"run": 40984988973, "attempt": 1,
+              "revision": "18426807e9ffff2ced63a02aeebadc094db93e72",
+              "artifact_id": 12952150453,
+              "artifact_sha256": "831f6e96e9659f804559ae1b194f685c72cacc8dd585de31ff9695279602cae2",
+              "image": "20261026.354.1"},
+    "windows": {"run": 40984988973, "attempt": 1,
+                "revision": "18426807e9ffff2ced63a02aeebadc094db93e72",
+                "artifact_id": 12951874071,
+                "artifact_sha256": "04512129b3e0fd3507c078cfb7151c6be7b87d40382338b03e83f0d0824238c3",
+                "image": "20261026.347.1"},
+}
 
 
 def continuation_record(run: int) -> dict | None:
@@ -323,6 +343,12 @@ def selected_revision(selected: dict | None, platform: str, kind: str, revision:
                 and all(selected[name] == record[name] for name in ("run", "attempt", "artifact_id", "artifact_sha256")),
                 "Reviewed Windows binary-cache selector changed")
         return record["revision"]
+    if selected["run"] == RELEASE_061_FINAL_PACKAGE_CACHES["linux"]["run"]:
+        record = RELEASE_061_FINAL_PACKAGE_CACHES.get(platform)
+        require(record is not None and kind == "vcpkg-binaries"
+                and all(selected[name] == record[name] for name in ("run", "attempt", "artifact_id", "artifact_sha256")),
+                "Reviewed 0.6.1 final package cache selector changed")
+        return record["revision"]
     selected_sha = producer_revision(platform, kind, selected["run"], selected["attempt"], revision)
     record = continuation_record(selected["run"])
     if record is not None:
@@ -358,6 +384,8 @@ def binary_cache_image(selected: dict, platform: str, revision: str) -> str | No
         return "20260927.320.1"
     if selected["run"] == WINDOWS_RELEASE_BINARY_CACHE["run"]:
         return "20261004.326.1"
+    if selected["run"] == RELEASE_061_FINAL_PACKAGE_CACHES["linux"]["run"]:
+        return RELEASE_061_FINAL_PACKAGE_CACHES[platform]["image"]
     return None
 
 
@@ -488,7 +516,8 @@ def fetch(api, selected: dict, directory: Path, *, platform: str, kind: str, key
     require(platform in BUILD_WORKFLOWS[workflow], "Cache platform differs from producer workflow")
     if run in {38583556953, 39103476664, 39195808918, LINUX_SUCCESSFUL_RELEASE_PACKAGES["run"],
                RELEASE_052_LINUX_PACKAGE_CONTINUATION["run"], RELEASE_052_WINDOWS_PACKAGE_CONTINUATION["run"],
-                RELEASE_052_LINUX_NATIVE_PACKAGE_CONTINUATION["run"], 39450676455, 39541599659, 39625824076}:
+                RELEASE_052_LINUX_NATIVE_PACKAGE_CONTINUATION["run"], 39450676455, 39541599659, 39625824076,
+                RELEASE_061_FINAL_PACKAGE_CACHES["linux"]["run"]}:
         require(workflow == "build-combined-release.yml", "Reviewed completed-package cache workflow changed")
     if continuation_record(run) is not None:
         require(workflow == "build-linux-release.yml", "Reviewed Linux continuation workflow changed")
@@ -501,7 +530,8 @@ def fetch(api, selected: dict, directory: Path, *, platform: str, kind: str, key
         require(producer.get("conclusion") == "failure" and current.get("conclusion") == "failure"
                 and current.get("head_sha") == revision, "Reviewed package-only continuation producer changed")
     if run in {LINUX_RELEASE_CONTINUATION["run"], WINDOWS_RELEASE_BINARY_CACHE["run"],
-               LINUX_SUCCESSFUL_RELEASE_PACKAGES["run"], 39103476664, 39195808918}:
+               LINUX_SUCCESSFUL_RELEASE_PACKAGES["run"], 39103476664, 39195808918,
+               RELEASE_061_FINAL_PACKAGE_CACHES["linux"]["run"]}:
         require(producer.get("conclusion") == "success" and current.get("conclusion") == "success"
                 and current.get("head_sha") == revision, "Qualified release cache producer changed or failed")
     name = f"{kind}-{platform}-{run}-{attempt}"
