@@ -255,6 +255,19 @@ RELEASE_061_FINAL_PACKAGE_CACHES = {
                 "artifact_sha256": "04512129b3e0fd3507c078cfb7151c6be7b87d40382338b03e83f0d0824238c3",
                 "image": "20261026.347.1"},
 }
+# 0.7.0 Linux engine continuation: the rc.3 combined build (run 47686586533,
+# source 032f8be0d736531b471f6a5bc4623f846e3a700c) resumed the reviewed
+# 0.6.1-era checkpoint on runner image 20261129.29.1, completed 16960 of 49465
+# pending engine actions inside its slice budget and sealed this checkpoint.
+# The producer conclusion is failure by design (budget-exhausted slice,
+# checkpoint sealed); runtime verification still runs afresh in the next
+# iteration and no checkpoint ever serves as a runtime certificate.
+RELEASE_070_LINUX_ENGINE_CHECKPOINT = {
+    "run": 47686586533, "attempt": 1,
+    "revision": "323afdb7dac1e8a26d90e878be6f4b608c1a30fb",
+    "artifact_id": 16011679173,
+    "artifact_sha256": "0f8fabb6b60b4c74c3bc760044efb4cb11a94c2de61906d201fd53f39cd2fd08",
+}
 
 
 def continuation_record(run: int) -> dict | None:
@@ -348,6 +361,12 @@ def selected_revision(selected: dict | None, platform: str, kind: str, revision:
         require(record is not None and kind == "vcpkg-binaries"
                 and all(selected[name] == record[name] for name in ("run", "attempt", "artifact_id", "artifact_sha256")),
                 "Reviewed 0.6.1 final package cache selector changed")
+        return record["revision"]
+    if selected["run"] == RELEASE_070_LINUX_ENGINE_CHECKPOINT["run"]:
+        record = RELEASE_070_LINUX_ENGINE_CHECKPOINT
+        require(platform == "linux" and kind == "cef-checkpoint"
+                and all(selected[name] == record[name] for name in ("run", "attempt", "artifact_id", "artifact_sha256")),
+                "Reviewed 0.7.0 Linux engine checkpoint selector changed")
         return record["revision"]
     selected_sha = producer_revision(platform, kind, selected["run"], selected["attempt"], revision)
     record = continuation_record(selected["run"])

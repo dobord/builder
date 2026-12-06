@@ -63,3 +63,44 @@ class LinuxCheckpointHostTests(unittest.TestCase):
             with patch.dict('os.environ', ImageVersion='20990101.1.1'):
                 with self.assertRaises(ValueError):
                     host.prepare(selected, dict(expected, image='20990101.1.1'), original, {})
+
+    def test_070_engine_checkpoint_binds_exact_producer_and_artifact(self):
+        record = cef_cache.RELEASE_070_LINUX_ENGINE_CHECKPOINT
+        selected = dict(run=record['run'], attempt=record['attempt'],
+                        artifact_id=record['artifact_id'], artifact_sha256=record['artifact_sha256'])
+        self.assertEqual(cef_cache.selected_revision(selected, 'linux', 'cef-checkpoint', 'a'*40),
+                         record['revision'])
+        for field, value in (('artifact_id', 1), ('artifact_sha256', '0'*64), ('attempt', 2)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                cef_cache.selected_revision(dict(selected, **{field: value}),
+                                            'linux', 'cef-checkpoint', 'a'*40)
+        with self.assertRaises(ValueError):
+            cef_cache.selected_revision(selected, 'linux', 'vcpkg-binaries', 'a'*40)
+        with self.assertRaises(ValueError):
+            cef_cache.selected_revision(selected, 'windows', 'cef-checkpoint', 'a'*40)
+
+    def test_070_engine_checkpoint_authorised_for_reviewed_image_migration(self):
+        record = cef_cache.RELEASE_070_LINUX_ENGINE_CHECKPOINT
+        selected = dict(run=record['run'], attempt=record['attempt'],
+                        artifact_id=record['artifact_id'], artifact_sha256=record['artifact_sha256'])
+        original = {'image': host.IMAGES[0], 'recipe': 'exact', 'platform_inputs': {'sha256': 'exact'}}
+        image = '20261129.29.1'
+        self.assertIn(image, host.IMAGES)
+        expected = dict(original, image=image)
+        with patch.dict('os.environ', GITHUB_SHA='a'*40, ImageVersion=image), \
+             patch.object(host, 'fingerprint', return_value=host.HOST):
+            environment = {}
+            result = host.prepare(selected, expected, original, environment)
+            self.assertEqual(environment['ImageVersion'], host.IMAGES[0])
+            self.assertEqual(result['runner_image_actual'], image)
+            self.assertEqual(result['checkpoint_image_identity'], host.IMAGES[0])
+            # The exact reviewed artifact remains mandatory.
+            with self.assertRaises(ValueError):
+                host.prepare(dict(selected, artifact_sha256='0'*64), expected, original, {})
+            # A different producer run is never authorised by this record.
+            with self.assertRaises(ValueError):
+                host.prepare(dict(selected, run=record['run'] + 1), expected, original, {})
+            # Content identity is never waived by image admission.
+            with patch.object(host, 'fingerprint', return_value=dict(host.HOST, ninja='99.0.0')):
+                with self.assertRaises(ValueError):
+                    host.prepare(selected, expected, original, {})
