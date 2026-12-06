@@ -115,7 +115,19 @@ class ImagePolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ImageVersion"):
                 worker.checkpoint_image_identity(SELECTED, {}, {})
 
-    def test_future_producer_fingerprint_controls_migration(self):
+    def test_reviewed_pair_admits_current_host_despite_changed_producer_fingerprint(self):
+        # The reviewed pair records the exact fingerprint measured at review
+        # time; a producer that measured an older host revision must not
+        # veto the reviewed migration on the current host.
+        producer = {
+            "checkpoint_image_identity": OLD,
+            "critical_host_fingerprint": dict(HOST, ubr=HOST["ubr"] + 1),
+        }
+        logical, report = self.review(NEW, producer=producer)
+        self.assertEqual(logical, OLD)
+        self.assertTrue(report["checkpoint_host_verified"])
+
+    def test_unchanged_producer_fingerprint_still_admits_migration(self):
         producer = {
             "checkpoint_image_identity": OLD,
             "critical_host_fingerprint": deepcopy(HOST),
@@ -123,10 +135,18 @@ class ImagePolicyTests(unittest.TestCase):
         logical, report = self.review(NEW, producer=producer)
         self.assertEqual(logical, OLD)
         self.assertTrue(report["checkpoint_host_verified"])
-        bad = deepcopy(producer)
-        bad["critical_host_fingerprint"]["vc_tools"] = "14.99.99999"
+
+    def test_changed_producer_fingerprint_without_reviewed_pair_is_refused(self):
+        producer = {
+            "checkpoint_image_identity": OLD,
+            "critical_host_fingerprint": dict(HOST, vc_tools="14.99.99999"),
+        }
         with self.assertRaisesRegex(ValueError, "fingerprint changed"):
-            self.review(NEW, producer=bad)
+            self.review("20269999.1.1", producer=producer)
+
+    def test_reviewed_pair_fingerprint_drift_is_not_reviewed_for_this_host(self):
+        with self.assertRaisesRegex(ValueError, "not reviewed"):
+            self.review(NEW, fingerprint=dict(HOST, ubr=HOST["ubr"] + 1))
 
     def test_source_fresh_uses_actual_image_only(self):
         logical, report = self.review(NEW, selected=None)
