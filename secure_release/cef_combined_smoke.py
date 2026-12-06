@@ -21,9 +21,10 @@ CONSUMER_BLOBS = frozenset({
     # 0.7.0 adds the exact lfc-tui consumer link, runtime probe and
     # lockfreecoro 0.7.0 version checks on top of the 0.6.1 consumer; every
     # other consumer byte, the marker guard and the recipe smoke fixture are
-    # unchanged. Source release v0.7.0 / candidate v0.7.0-rc.1, commit
-    # 032f8be0d736531b471f6a5bc4623f846e3a700c.
-    ("be5fb7d86d6963a9affa0dd3a99c4e2e42e83fa6",
+    # unchanged. The combined CEF smoke target also links lfc-tui::tui, which
+    # its compiled main.cpp probe requires. Source release v0.7.0 / candidate
+    # v0.7.0-rc.3, commit 33ac7064 (fix/0.7.0-combined-consumer-tui-link).
+    ("63138bc2af1dbf76b384af205096267d244af20d",
      "ee2ed314856d7b7b6da9c73a7950eb00c4ca2029"),
     # 0.6.1 changes only exact installed package and runtime version checks.
     ("b2a7a4db928965a125d49c77e71523e7fc223adf",
