@@ -7,6 +7,9 @@ name: Release host admission measurement
 # next reviewed hosted-image migration.
 on:
   workflow_dispatch:
+  push:
+    branches: [release/0.7.0]
+    paths: [.github/workflows/cef-release-host-admission.yml]
 permissions:
   contents: read
 jobs:
