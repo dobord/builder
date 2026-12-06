@@ -1,0 +1,50 @@
+name: Release host admission measurement
+# Public measurement only. Records the hosted runner image label and the exact
+# critical toolchain fingerprints consumed by the reviewed checkpoint admission
+# tables (linux_checkpoint_host.IMAGES/HOST and
+# cef_windows_iteration.REVIEWED_LEGACY_IMAGE_MIGRATIONS). No private inputs,
+# secrets, decryption or source access; the output is public provenance for the
+# next reviewed hosted-image migration.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - name: Measure image label and critical fingerprint
+        run: |
+          python - <<'PY'
+          import json, os
+          from secure_release import linux_checkpoint_host as host
+          measured = host.fingerprint()
+          print(json.dumps({"image": os.environ.get("ImageVersion"),
+                            "fingerprint": measured,
+                            "matches_reviewed_host": measured == host.HOST}, sort_keys=True))
+          PY
+  measure-windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - name: Measure image label and critical fingerprint
+        shell: python
+        run: |
+          import json, os
+          from secure_release import cef_windows_iteration as worker
+          measured = worker.critical_windows_host_fingerprint()
+          print(json.dumps({"image": os.environ.get("ImageVersion"),
+                            "fingerprint": measured}, sort_keys=True))
