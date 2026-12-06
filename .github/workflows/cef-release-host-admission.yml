@@ -46,7 +46,8 @@ jobs:
       - name: Measure image label and critical fingerprint
         shell: python
         run: |
-          import json, os
+          import json, os, sys
+          sys.path.insert(0, os.getcwd())
           from secure_release import cef_windows_iteration as worker
           measured = worker.critical_windows_host_fingerprint()
           print(json.dumps({"image": os.environ.get("ImageVersion"),
