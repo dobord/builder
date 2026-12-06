@@ -207,7 +207,7 @@ def _source_review(records: dict | None, *, include_headers: bool = False,
         raise ValueError("conflicting SDK source review scopes")
     if records is None:
         return {}
-    if not isinstance(records, dict) or not 0 < len(records) <= (29 if shared_interfaces else 16):
+    if not isinstance(records, dict) or not 0 < len(records) <= (40 if shared_interfaces else 16):
         raise ValueError("invalid SDK example source review")
     result = {}
     index = _PathIndex()
@@ -225,7 +225,9 @@ def _source_review(records: dict | None, *, include_headers: bool = False,
                      (path[1] in {"x64-linux-static-release", "x64-windows-static-release"} and
                       len(path) == 6 and path[2:5] == ("share", "ffmpeg", "examples") or
                       path[1] == "x64-linux-static-release" and len(path) == 8 and
-                      path[2:7] == ("share", "xtrans", "include", "X11", "Xtrans")))
+                      path[2:7] == ("share", "xtrans", "include", "X11", "Xtrans") or
+                      path[1] in {"x64-linux-static-release", "x64-windows-static-release"} and
+                      len(path) == 4 and path[2:3] == ("src",)))
         if (name != "/".join(path) or not scope
                 or PurePosixPath(name).suffix.casefold() not in SOURCE_SUFFIXES
                 or forbidden_sdk_tree(name) or not isinstance(record, dict)

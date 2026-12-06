@@ -238,6 +238,7 @@ jobs:
           CEF_SDK_INTERFACES_UPSTREAM: ${{ github.workspace }}/private-vcpkg/.full-upstream
           CEF_SDK_FFMPEG_ARCHIVE: ${{ runner.temp }}/cef-sdk-ffmpeg-source.tar.gz
           CEF_SDK_XTRANS_ARCHIVE: ${{ runner.temp }}/cef-sdk-xtrans-source.tar.gz
+          CEF_SDK_GOOGLETEST_ARCHIVE: ${{ runner.temp }}/cef-sdk-googletest-source.tar.gz
           REQUIRE_CEF_SDK_INTERFACES: '1'
         shell: bash
         run: |
@@ -246,6 +247,8 @@ jobs:
           echo "c72f4062aecc16d8b2b1e8678d5efe3af4cfaa0cc7c0997052248f9e499e60c2463acf07877cf3b78b246ce3e8078cb043e8d97e90a6b50d06af32ff7369a788  $CEF_SDK_FFMPEG_ARCHIVE" | sha512sum -c -
           curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' -o "$CEF_SDK_XTRANS_ARCHIVE" https://gitlab.freedesktop.org/xorg/lib/libxtrans/-/archive/xtrans-1.6.0/libxtrans-xtrans-1.6.0.tar.gz
           echo "c7037cb6d2fb641486a43c9203949edec2038735ba758f8556add63598dbb3205166a2ec272700639884b1952642c171806e3dab566722cadd4c71ca98c0a1bf  $CEF_SDK_XTRANS_ARCHIVE" | sha512sum -c -
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' -o "$CEF_SDK_GOOGLETEST_ARCHIVE" https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz
+          echo "0f57e9ef06925e5b7722df1eb92ef5850e8dce79220ea16a8aaff586a71c0b01460ef1713649ee24ffedb2e6ad5a51e9198c5a5ae1b2789e43feb1f494e7d45c  $CEF_SDK_GOOGLETEST_ARCHIVE" | sha512sum -c -
           python -m unittest discover -s tests -p test_cef_sdk_source_interfaces.py -v
       - name: Verify installed FreeRDP objects through native CMake and vcpkg SDK transport
         env:

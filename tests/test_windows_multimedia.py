@@ -118,6 +118,17 @@ class WindowsMultimediaTests(unittest.TestCase):
             listed.append(T + "/" + spec["directory"] + "/" + name)
         info = self.sdk / "installed/vcpkg/info"
         (info / ("ffmpeg_9.0.2_" + T + ".list")).write_text("\n".join(listed) + "\n")
+        gtest_spec = policy["packages"]["gtest"]
+        gtest_listed = []
+        for name, entry in gtest_spec["files"].items():
+            data = ("/* synthetic googletest source " + name + " */\n").encode()
+            path = self.prefix / gtest_spec["directory"] / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            entry.update(size=len(data), sha256=hashlib.sha256(data).hexdigest(),
+                         blob=hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest())
+            gtest_listed.append(T + "/" + gtest_spec["directory"] + "/" + name)
+        (info / ("gtest_1.17.0_" + T + ".list")).write_text("\n".join(gtest_listed) + "\n")
         docs_policy = {}
         docs_owner = []
         for name in xz.FILES:
@@ -131,7 +142,7 @@ class WindowsMultimediaTests(unittest.TestCase):
         (info / ("liblzma_5.8.3_" + T + ".list")).write_text("\n".join(docs_owner) + "\n")
         with mock.patch.object(interfaces, "policy", return_value=policy), mock.patch.object(xz, "FILES", docs_policy):
             source_review = interfaces.verify(self.sdk, triplet=T)
-            self.assertEqual(len(source_review), 24)
+            self.assertEqual(len(source_review), 35)
             receipt = objects.capture(self.sdk / "installed", triplet=T)
             archive = self.root / "complete.zip"
             # Reproduce the missing Windows doc review before granting it.

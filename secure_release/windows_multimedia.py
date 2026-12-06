@@ -48,6 +48,11 @@ def validate_archive_sources(archive: Path, review: dict) -> set[str]:
                 {"size": entry["size"], "sha256": entry["sha256"]}
                 for name, entry in spec["files"].items()
                 if Path(name).suffix.casefold() in safeio.SOURCE_SUFFIXES}
+    gtest_spec = cef_sdk_source_interfaces.policy()["packages"]["gtest"]
+    expected.update({"installed/" + TRIPLET + "/" + gtest_spec["directory"] + "/" + name:
+                     {"size": entry["size"], "sha256": entry["sha256"]}
+                     for name, entry in gtest_spec["files"].items()
+                     if Path(name).suffix.casefold() in safeio.SOURCE_SUFFIXES})
     if safeio._source_review(review["interfaces"], shared_interfaces=True) != expected:
         raise ValueError("Windows FFmpeg source review differs from pinned policy")
     docs = {"installed/" + TRIPLET + "/" + cef_sdk_xz.DIRECTORY + "/" + name:

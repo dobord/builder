@@ -65,7 +65,7 @@ class SourcePolicyCheckoutTests(unittest.TestCase):
         self.assertEqual(policy.read_bytes(), interfaces.POLICY.read_bytes())
         with mock.patch.object(interfaces, 'POLICY', policy):
             value = interfaces.policy()
-        self.assertEqual(set(value['packages']), {'ffmpeg', 'xtrans'})
+        self.assertEqual(set(value['packages']), {'ffmpeg', 'xtrans', 'gtest'})
 
     def test_checkout_fix_does_not_normalize_or_accept_modified_policy(self):
         policy = self.checkout(fixed=True)
