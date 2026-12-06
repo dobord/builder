@@ -18,6 +18,13 @@ MAIN_BLOB = "3ae25fe8e6324236313c57f942f5e541e5cf8db5"
 # only the exact CMake/runtime version checks changed from 0.3.1 to 0.5.0.
 # Accept complete pairs, never a CMake file from one release with another main.
 CONSUMER_BLOBS = frozenset({
+    # 0.7.0 adds the exact lfc-tui consumer link, runtime probe and
+    # lockfreecoro 0.7.0 version checks on top of the 0.6.1 consumer; every
+    # other consumer byte, the marker guard and the recipe smoke fixture are
+    # unchanged. Source release v0.7.0 / candidate v0.7.0-rc.1, commit
+    # 032f8be0d736531b471f6a5bc4623f846e3a700c.
+    ("be5fb7d86d6963a9affa0dd3a99c4e2e42e83fa6",
+     "ee2ed314856d7b7b6da9c73a7950eb00c4ca2029"),
     # 0.6.1 changes only exact installed package and runtime version checks.
     ("b2a7a4db928965a125d49c77e71523e7fc223adf",
      "34e127fc332f377122a5239655e3af89b938e746"),
