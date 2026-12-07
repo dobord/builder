@@ -47,7 +47,8 @@ def prepare(selected, expected, original, environment):
     cef_cache.selected_revision(selected, 'linux', 'cef-checkpoint', os.environ['GITHUB_SHA'])
     reviewed = (cef_cache.LINUX_RELEASE_CONTINUATION['run'],
                 cef_cache.RELEASE_070_LINUX_ENGINE_CHECKPOINT['run'],
-                cef_cache.RELEASE_071_LINUX_ENGINE_CHECKPOINT['run'])
+                cef_cache.RELEASE_071_LINUX_ENGINE_CHECKPOINT['run'],
+                cef_cache.RELEASE_072_LINUX_ENGINE_CHECKPOINT['run'])
     if selected['run'] not in reviewed:
         raise ValueError('Linux host migration requires the exact reviewed release checkpoint')
     actual = os.environ.get('ImageVersion')
