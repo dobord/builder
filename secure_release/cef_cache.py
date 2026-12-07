@@ -294,6 +294,19 @@ RELEASE_072_LINUX_ENGINE_CHECKPOINT = {
     "artifact_id": 16039396572,
     "artifact_sha256": "c2573b11f56739da6e076533d68b4f660d85bf73c4fe954938e889011c2fe9d1",
 }
+# 0.7.0 Linux engine continuation, fourth round: the rc.7 combined build
+# (run 47777675818) resumed the rc.6-sealed checkpoint, completed about 6212
+# more engine actions of the remaining 21795 inside its 10800s slice budget
+# and sealed this checkpoint. The producer conclusion is failure by design
+# (budget-exhausted slice, checkpoint sealed); runtime verification still
+# runs afresh in the next iteration and no checkpoint ever serves as a
+# runtime certificate.
+RELEASE_073_LINUX_ENGINE_CHECKPOINT = {
+    "run": 47777675818, "attempt": 1,
+    "revision": "b94e268530f3bdb3f09e495bedd6441738546fba",
+    "artifact_id": 16057662243,
+    "artifact_sha256": "35449b4ab1f6022e5913aa6b1f58f731d17401c5b70f68e55c4aafbf441701f3",
+}
 
 
 def continuation_record(run: int) -> dict | None:
@@ -402,6 +415,12 @@ def selected_revision(selected: dict | None, platform: str, kind: str, revision:
         return record["revision"]
     if selected["run"] == RELEASE_072_LINUX_ENGINE_CHECKPOINT["run"]:
         record = RELEASE_072_LINUX_ENGINE_CHECKPOINT
+        require(platform == "linux" and kind == "cef-checkpoint"
+                and all(selected[name] == record[name] for name in ("run", "attempt", "artifact_id", "artifact_sha256")),
+                "Reviewed 0.7.0 Linux engine checkpoint selector changed")
+        return record["revision"]
+    if selected["run"] == RELEASE_073_LINUX_ENGINE_CHECKPOINT["run"]:
+        record = RELEASE_073_LINUX_ENGINE_CHECKPOINT
         require(platform == "linux" and kind == "cef-checkpoint"
                 and all(selected[name] == record[name] for name in ("run", "attempt", "artifact_id", "artifact_sha256")),
                 "Reviewed 0.7.0 Linux engine checkpoint selector changed")
