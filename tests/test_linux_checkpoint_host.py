@@ -124,13 +124,29 @@ class LinuxCheckpointHostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cef_cache.selected_revision(selected, 'windows', 'cef-checkpoint', 'a'*40)
 
+    def test_074_engine_checkpoint_binds_exact_producer_and_artifact(self):
+        record = cef_cache.RELEASE_074_LINUX_ENGINE_CHECKPOINT
+        selected = dict(run=record['run'], attempt=record['attempt'],
+                        artifact_id=record['artifact_id'], artifact_sha256=record['artifact_sha256'])
+        self.assertEqual(cef_cache.selected_revision(selected, 'linux', 'cef-checkpoint', 'a'*40),
+                         record['revision'])
+        for field, value in (('artifact_id', 1), ('artifact_sha256', '0'*64), ('attempt', 2)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                cef_cache.selected_revision(dict(selected, **{field: value}),
+                                            'linux', 'cef-checkpoint', 'a'*40)
+        with self.assertRaises(ValueError):
+            cef_cache.selected_revision(selected, 'linux', 'vcpkg-binaries', 'a'*40)
+        with self.assertRaises(ValueError):
+            cef_cache.selected_revision(selected, 'windows', 'cef-checkpoint', 'a'*40)
+
     def test_engine_checkpoint_authorised_for_reviewed_image_migration(self):
         image = '20261129.29.1'
         self.assertIn(image, host.IMAGES)
         for record in (cef_cache.RELEASE_070_LINUX_ENGINE_CHECKPOINT,
                        cef_cache.RELEASE_071_LINUX_ENGINE_CHECKPOINT,
                        cef_cache.RELEASE_072_LINUX_ENGINE_CHECKPOINT,
-                       cef_cache.RELEASE_073_LINUX_ENGINE_CHECKPOINT):
+                       cef_cache.RELEASE_073_LINUX_ENGINE_CHECKPOINT,
+                       cef_cache.RELEASE_074_LINUX_ENGINE_CHECKPOINT):
             selected = dict(run=record['run'], attempt=record['attempt'],
                             artifact_id=record['artifact_id'], artifact_sha256=record['artifact_sha256'])
             original = {'image': host.IMAGES[0], 'recipe': 'exact', 'platform_inputs': {'sha256': 'exact'}}

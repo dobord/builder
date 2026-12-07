@@ -49,7 +49,8 @@ def prepare(selected, expected, original, environment):
                 cef_cache.RELEASE_070_LINUX_ENGINE_CHECKPOINT['run'],
                 cef_cache.RELEASE_071_LINUX_ENGINE_CHECKPOINT['run'],
                 cef_cache.RELEASE_072_LINUX_ENGINE_CHECKPOINT['run'],
-                cef_cache.RELEASE_073_LINUX_ENGINE_CHECKPOINT['run'])
+                cef_cache.RELEASE_073_LINUX_ENGINE_CHECKPOINT['run'],
+                cef_cache.RELEASE_074_LINUX_ENGINE_CHECKPOINT['run'])
     if selected['run'] not in reviewed:
         raise ValueError('Linux host migration requires the exact reviewed release checkpoint')
     actual = os.environ.get('ImageVersion')
