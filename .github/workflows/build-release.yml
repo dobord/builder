@@ -125,7 +125,7 @@ jobs:
           name: cef-checkpoint-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cipher-cache/cef-checkpoint/*.enc
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
           compression-level: 0
       - name: Persist encrypted completed-package cache
         if: ${{ !cancelled() && steps.build-sdk.outputs.binary_cache_ready == 'true' }}
@@ -134,7 +134,7 @@ jobs:
           name: vcpkg-binaries-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cipher-cache/vcpkg-binaries/*.enc
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
           compression-level: 0
       - name: Upload encrypted SDK only
         if: success() && steps.build-sdk.outputs.sdk_ready == 'true'
@@ -143,7 +143,7 @@ jobs:
           name: sdk-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cipher-output/sdk.enc
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 90
           compression-level: 0
       - name: Encrypt diagnostics without printing private compiler output
         if: always()

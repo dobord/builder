@@ -319,7 +319,7 @@ jobs:
         with:
           name: cef-strict-combined-summary-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cef-strict-combined-summary.json
-          retention-days: 7
+          retention-days: 90
           if-no-files-found: ignore
       - name: Build encrypted diagnostic artifact
         if: always()
