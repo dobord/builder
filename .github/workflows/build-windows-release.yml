@@ -116,7 +116,7 @@ jobs:
           name: sdk-windows-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cipher-output/sdk.enc
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 90
           compression-level: 0
       - name: Save private build diagnostics
         if: always()
